@@ -621,7 +621,7 @@ export const recordMatchResult = async (
   );
   const redDelta =
     stats && disposition
-      ? ratingDelta(red, blue, score.red > score.blue, disposition.size)
+      ? ratingDelta(red, blue, score.red > score.blue, disposition.size, score)
       : undefined;
 
   // The line of commentary this result will carry in the app, and what it does to the

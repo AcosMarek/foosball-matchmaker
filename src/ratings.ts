@@ -93,11 +93,39 @@ export const formatDelta = (delta: number): string =>
 export const expectedScore = (own: number, other: number): number =>
   1 / (1 + 10 ** ((other - own) / 400));
 
+// How much of a game's rating points its margin earns: a shutout says more than a win by
+// a single goal, which is close to a coin flip. The band is kept narrow on purpose. With
+// few games played the margin is worth using, but a big bonus would make it pay to run
+// up the score on a beginner, and in a 2v2 the margin is partly the partner's doing.
+export const MARGIN_WEIGHT_MIN = 0.75;
+export const MARGIN_WEIGHT_MAX = 1.25;
+// A game runs to 10 (WINNING_GOALS in src/matchmaking.ts, not imported so that this
+// module keeps no runtime imports), so 10 is the widest a margin gets.
+const FULL_MARGIN = 10;
+
+// From MARGIN_WEIGHT_MIN for a one-goal game to MARGIN_WEIGHT_MAX for a shutout.
+export const marginWeight = ({ red, blue }: MatchScore): number => {
+  const margin = Math.min(FULL_MARGIN, Math.max(1, Math.abs(red - blue)));
+
+  return (
+    MARGIN_WEIGHT_MIN +
+    ((MARGIN_WEIGHT_MAX - MARGIN_WEIGHT_MIN) * (margin - 1)) / (FULL_MARGIN - 1)
+  );
+};
+
 // Points each player on a side rated `own` gains (or, negative, loses) against one rated
-// `other`, in a match of the given size. The other side moves by the same amount the
-// opposite way.
-export const ratingDelta = (own: number, other: number, won: boolean, size: MatchSize): number =>
-  Math.round(kFactorFor(size) * ((won ? 1 : 0) - expectedScore(own, other)));
+// `other`, in a match of the given size that ended `score`. The other side moves by the
+// same amount the opposite way.
+export const ratingDelta = (
+  own: number,
+  other: number,
+  won: boolean,
+  size: MatchSize,
+  score: MatchScore,
+): number =>
+  Math.round(
+    kFactorFor(size) * marginWeight(score) * ((won ? 1 : 0) - expectedScore(own, other)),
+  );
 
 export const teamAverage = (ratings: number[]): number =>
   ratings.length === 0
@@ -205,8 +233,8 @@ const isRateable = ({ teams: [red, blue] }: ScoredMatch): boolean => {
 
 // Replays the scored matches in the order they were played. A team's strength is the
 // average of its players, and both teammates move by the same amount, so a 1v1 and a 2v2
-// feed one shared rating, with a 2v2 counting for a little less (DOUBLES_WEIGHT). The
-// margin of victory is ignored: 10–9 counts like 10–0.
+// feed one shared rating, with a 2v2 counting for a little less (DOUBLES_WEIGHT) and a
+// wide margin for a little more than a narrow one (marginWeight).
 export const computeStats = (matches: ScoredMatch[]): RatingStats => {
   const byUid = new Map<string, PlayerStats>();
   const rated: Record<string, MatchRating> = {};
@@ -238,7 +266,7 @@ export const computeStats = (matches: ScoredMatch[]): RatingStats => {
     const redRating = teamAverage(red.players.map((player) => before[player.uid]));
     const blueRating = teamAverage(blue.players.map((player) => before[player.uid]));
     const redWon = match.score.red > match.score.blue;
-    const redDelta = ratingDelta(redRating, blueRating, redWon, match.size);
+    const redDelta = ratingDelta(redRating, blueRating, redWon, match.size, match.score);
     rated[match.sessionId] = { ...match, before, delta: [redDelta, -redDelta] };
 
     const sides = [
@@ -288,6 +316,16 @@ export const computeStats = (matches: ScoredMatch[]): RatingStats => {
   });
 
   return { players, matches: rated };
+};
+
+// The chance the ratings gave the side that went on to win: under a half means an upset.
+// Read from here, not from the points the win was worth, which also depend on its margin.
+export const winnerOdds = (match: MatchRating): number => {
+  const [red, blue] = match.teams.map((team) =>
+    teamAverage(team.players.map((player) => match.before[player.uid])),
+  );
+
+  return match.score.red > match.score.blue ? expectedScore(red, blue) : expectedScore(blue, red);
 };
 
 export type Standing = {

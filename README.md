@@ -30,7 +30,8 @@ Foosball matchmaking web app built with **TypeScript + React + Emotion + Firebas
 - Start a new matchmaking session or join active one
 - Enforces one new session start per table every 10 minutes
 - Elo ratings, computed in the browser from the scored matches (`src/ratings.ts`): one
-  rating per player across all tables, a leaderboard per table, personal statistics, and
+  rating per player across all tables (a 2v2 counts for three quarters of a 1v1, and the
+  winning margin scales the points between 0.75 for 10–9 and 1.25 for 10–0), a leaderboard per table, personal statistics, and
   ratings in the queue and match history
 - Balanced 2v2 teams (`src/teams.ts`): when a match fills, its four players are split into
   the two sides with the closest combined rating, front and back go to whoever is due a

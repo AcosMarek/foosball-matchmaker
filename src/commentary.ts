@@ -1,6 +1,6 @@
 import {
   computeStats,
-  kFactorFor,
+  winnerOdds,
   type RatedPlayer,
   type RatingStats,
   type ScoredMatch,
@@ -182,8 +182,8 @@ const STREAK_WORTH_ENDING = 3;
 const LOSSES_BEFORE_FINALLY = 2;
 // A rematch is revenge only while the first game is still fresh.
 const REVENGE_WINDOW_MS = 24 * 60 * 60 * 1000;
-// The winners took this share of the points on offer or more: the ratings gave them
-// about one chance in three, or less.
+// The ratings gave the winners about one chance in three, or less: this is the share of
+// the points on offer such a win takes, before its margin is counted.
 const UPSET_SHARE = 0.65;
 
 // What a player is called in a remark: their first name, as colleagues would say it.
@@ -252,7 +252,7 @@ export const matchCommentary = (stats: RatingStats): Record<string, string> => {
       !!previous &&
       previous.winner === loserKey &&
       match.startedAt.getTime() - previous.at <= REVENGE_WINDOW_MS;
-    const upset = match.delta[redWon ? 0 : 1] >= UPSET_SHARE * kFactorFor(match.size);
+    const upset = winnerOdds(match) <= 1 - UPSET_SHARE;
     const onARun = [...winners]
       .filter((player) => isStreakMark(formOf(player).streak + 1))
       .sort((a, b) => formOf(b).streak - formOf(a).streak)[0];

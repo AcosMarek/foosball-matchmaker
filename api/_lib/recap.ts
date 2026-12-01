@@ -8,12 +8,12 @@ import {
   NEW_PLAYER_GAMES,
   START_RATING,
   isNewPlayer,
-  kFactorFor,
   matchesFor,
   parseResultTeams,
   tableStandings,
   teamAverage,
   teamsFromDisposition,
+  winnerOdds,
   type MatchRating,
   type RatingStats,
   type ScoredMatch,
@@ -129,11 +129,6 @@ export type WeeklyRecap = {
 const MAX_NAMES = 3;
 const TOP_PLACES = 3;
 
-// Points the winning side took from a match; more than half of K means the ratings had
-// the other side as favourite.
-const winnerGain = (match: MatchRating): number =>
-  match.delta[match.score.red > match.score.blue ? 0 : 1];
-
 // One table's recap for one week, or null when no scored game was played there in it:
 // a recap of nothing isn't worth a post.
 export const buildWeeklyRecap = (
@@ -182,8 +177,8 @@ export const buildWeeklyRecap = (
     .sort((a, b) => b.gain - a.gain || a.name.localeCompare(b.name));
 
   const surprise = matches
-    .filter((match) => winnerGain(match) > kFactorFor(match.size) / 2)
-    .sort((a, b) => winnerGain(b) - winnerGain(a))[0];
+    .filter((match) => winnerOdds(match) < 0.5)
+    .sort((a, b) => winnerOdds(a) - winnerOdds(b))[0];
   const side = (match: MatchRating, index: number) => ({
     names: match.teams[index].players.map((player) => nameOf(player.uid)),
     rating: teamAverage(match.teams[index].players.map((player) => match.before[player.uid])),

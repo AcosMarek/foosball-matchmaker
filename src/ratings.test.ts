@@ -11,6 +11,8 @@ import {
   isActive,
   isNewPlayer,
   kFactorFor,
+  marginWeight,
+  winnerOdds,
   matchesFor,
   parseResultTeams,
   ratingChangeSince,
@@ -118,9 +120,9 @@ describe("computeStats ratings", () => {
   });
 
   it("rates a 2v2 on the team average and moves both teammates equally", () => {
-    const stats = computeStats([doubles(["ada", "bo"], ["cy", "di"], 10, 7)]);
+    const stats = computeStats([doubles(["ada", "bo"], ["cy", "di"], 10, 5)]);
 
-    // An even 2v2 is worth three quarters of an even 1v1's 16 points.
+    // An even 2v2 is worth three quarters of an even 1v1's 16 points, at a middling score.
     expect(ratingOf(stats, "ada")).toBe(START_RATING + 12);
     expect(ratingOf(stats, "bo")).toBe(START_RATING + 12);
     expect(ratingOf(stats, "cy")).toBe(START_RATING - 12);
@@ -131,24 +133,75 @@ describe("computeStats ratings", () => {
     expect(kFactorFor(2)).toBe(K_FACTOR);
     expect(kFactorFor(4)).toBe(K_FACTOR * DOUBLES_WEIGHT);
 
-    // Even sides, then a favourite winning, then an underdog winning.
-    expect(ratingDelta(1000, 1000, true, 2)).toBe(16);
-    expect(ratingDelta(1000, 1000, true, 4)).toBe(12);
-    expect(ratingDelta(1200, 1000, true, 2)).toBe(8);
-    expect(ratingDelta(1200, 1000, true, 4)).toBe(6);
-    expect(ratingDelta(1000, 1200, true, 2)).toBe(24);
-    expect(ratingDelta(1000, 1200, true, 4)).toBe(18);
+    // Even sides, then a favourite winning, then an underdog winning, all at a middling
+    // score, where the margin leaves the points almost as they are.
+    const score = { red: 10, blue: 5 };
+    expect(ratingDelta(1000, 1000, true, 2, score)).toBe(16);
+    expect(ratingDelta(1000, 1000, true, 4, score)).toBe(12);
+    expect(ratingDelta(1200, 1000, true, 2, score)).toBe(7);
+    expect(ratingDelta(1200, 1000, true, 4, score)).toBe(6);
+    expect(ratingDelta(1000, 1200, true, 2, score)).toBe(24);
+    expect(ratingDelta(1000, 1200, true, 4, score)).toBe(18);
+  });
+
+  it("weights a game by its margin, within a narrow band", () => {
+    expect(marginWeight({ red: 10, blue: 9 })).toBe(0.75);
+    expect(marginWeight({ red: 10, blue: 0 })).toBe(1.25);
+    // Whichever side won.
+    expect(marginWeight({ red: 4, blue: 10 })).toBe(marginWeight({ red: 10, blue: 4 }));
+
+    // Every goal of margin counts for a little more.
+    const weights = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((blue) => marginWeight({ red: 10, blue }));
+    expect([...weights].sort((a, b) => a - b)).toEqual(weights);
+    expect(new Set(weights).size).toBe(weights.length);
+  });
+
+  it("moves ratings more for a shutout than for a one-goal game", () => {
+    // An even 1v1: 16 points at a middling score.
+    expect(ratingDelta(1000, 1000, true, 2, { red: 10, blue: 9 })).toBe(12);
+    expect(ratingDelta(1000, 1000, true, 2, { red: 10, blue: 5 })).toBe(16);
+    expect(ratingDelta(1000, 1000, true, 2, { red: 10, blue: 0 })).toBe(20);
+    expect(ratingDelta(1000, 1000, false, 2, { red: 0, blue: 10 })).toBe(-20);
+
+    const narrow = computeStats([singles("ada", "bo", 10, 9)]);
+    const wide = computeStats([singles("ada", "bo", 10, 0)]);
+    expect(ratingOf(narrow, "ada")).toBe(START_RATING + 12);
+    expect(ratingOf(wide, "ada")).toBe(START_RATING + 20);
+    expect(ratingOf(wide, "bo")).toBe(START_RATING - 20);
+  });
+
+  it("always moves the winner up, however narrow the win or lopsided the ratings", () => {
+    expect(ratingDelta(1300, 1000, true, 4, { red: 10, blue: 9 })).toBeGreaterThan(0);
+    expect(ratingDelta(1000, 1300, false, 4, { red: 9, blue: 10 })).toBeLessThan(0);
+  });
+
+  it("reads the odds the ratings gave the winners, whatever the margin", () => {
+    const even = computeStats([singles("ada", "bo", 10, 0)]);
+    expect(winnerOdds(Object.values(even.matches)[0])).toBe(0.5);
+
+    // Ada opens a gap, then loses: an upset by the odds, even by a single goal.
+    const lead = Array.from({ length: 4 }, () => singles("ada", "bo", 10, 5));
+    const upset = singles("ada", "bo", 9, 10);
+    const stats = computeStats([...lead, upset]);
+    expect(winnerOdds(stats.matches[upset.sessionId])).toBeLessThan(0.5);
+    expect(winnerOdds(stats.matches[lead[3].sessionId])).toBeGreaterThan(0.5);
   });
 
   it("keeps a match zero-sum whatever its size", () => {
     for (const size of [2, 4] as const) {
-      expect(ratingDelta(1100, 1000, true, size) + ratingDelta(1000, 1100, false, size)).toBe(0);
+      for (const blue of [0, 4, 9]) {
+        const score = { red: 10, blue };
+        expect(
+          ratingDelta(1100, 1000, true, size, score) + ratingDelta(1000, 1100, false, size, score),
+        ).toBe(0);
+      }
     }
 
     const { delta } = Object.values(
       computeStats([doubles(["ada", "bo"], ["cy", "di"], 3, 10)]).matches,
     )[0];
-    expect(delta).toEqual([-12, 12]);
+    // 12 points for an even 2v2, a little more for a seven-goal margin.
+    expect(delta).toEqual([-13, 13]);
   });
 
   it("replays matches in the order they were played, whatever order they arrive in", () => {
@@ -169,7 +222,8 @@ describe("computeStats ratings", () => {
     const stats = computeStats([first, second]);
 
     expect(stats.matches[first.sessionId].before).toEqual({ ada: 1000, bo: 1000 });
-    expect(stats.matches[second.sessionId].before).toEqual({ ada: 1016, bo: 984 });
+    // 16 points for an even 1v1, and 10–1 is close to the widest margin there is.
+    expect(stats.matches[second.sessionId].before).toEqual({ ada: 1019, bo: 981 });
   });
 
   it("skips a match with an empty side or a player on both teams", () => {

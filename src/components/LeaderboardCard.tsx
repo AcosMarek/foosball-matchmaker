@@ -395,7 +395,8 @@ export const LeaderboardCard = ({
           <About>
             <summary>How the board works</summary>
             <Hint>
-              Ratings are counted across all tables. "New" marks a player's first{" "}
+              Ratings are counted across all tables, and a wide winning margin moves them a
+              little more than a narrow one. "New" marks a player's first{" "}
               {NEW_PLAYER_GAMES} scored games, while their rating is still settling. Players with
               no game in the last {ACTIVE_DAYS} days are hidden. Tap a player to see their
               statistics and badges.
