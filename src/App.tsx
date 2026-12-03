@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isValidTableCode, normalizeTableCode, parseJoinStamp } from "./matchmaking";
-import { getTable, leaveTable, registerOnTable } from "./api";
+import { enterScore, getTable, leaveTable, registerOnTable } from "./api";
 import { Brand, GlobalStyles, RodMark, TopBar, Wrapper } from "./ui";
 import {
   useActiveSession,
@@ -18,7 +18,7 @@ import {
   useTableRegistration,
   useVisitedTables,
 } from "./hooks";
-import type { Departure, FoosballTable } from "./types";
+import type { Departure, FoosballTable, Session } from "./types";
 import { AuthBar, SignInPanel } from "./components/AuthCard";
 import { LeaveTable } from "./components/LeaveTable";
 import { ThemeSwitch } from "./components/ThemeSwitch";
@@ -34,8 +34,11 @@ import { matchesFor, tableStandings } from "./ratings";
 import { matchCommentary } from "./commentary";
 import { beltOf, describeBeltEvent } from "./belt";
 import { badgesAt, badgesWonIn } from "./badges";
+import { mayEnterScore } from "./scoreCheck";
+import { prefersReducedMotion } from "./motion";
 import { RecordResultCard } from "./components/RecordResultCard";
 import { ResultCelebration } from "./components/ResultCelebration";
+import { ScoreCheckCard } from "./components/ScoreCheckCard";
 import { QrCard } from "./components/QrCard";
 
 const STORAGE_KEY = "foosball:selectedTable";
@@ -268,6 +271,53 @@ export default function App() {
     clearJustScored();
     clearMissed();
   }, [markSeen, clearJustScored, clearMissed]);
+  // A scored match whose score this player can still have a say on: they played in it,
+  // haven't entered a score of their own, and its day isn't up (src/scoreCheck.ts).
+  const uid = user?.uid ?? "";
+  const mayEnter = useCallback(
+    (session: Session): boolean =>
+      !!session.result &&
+      mayEnterScore(
+        uid,
+        (session.teams ?? []).flatMap((team) => team.players.map((player) => player.uid)),
+        session.entries,
+        session.startedAt,
+      ),
+    [uid],
+  );
+  // The match whose score this player is looking into: opened from its result card or the
+  // match history, and kept open after they have entered a score, to say what came of it.
+  const [checkFor, setCheckFor] = useState("");
+  // The matches to show a score card for: that one, and any on which another player has
+  // entered a different score and this player has yet to say theirs.
+  const scoreChecks = useMemo(
+    () =>
+      recentSessions.filter(
+        (session) => session.id === checkFor || (mayEnter(session) && !!session.check?.rival),
+      ),
+    [recentSessions, checkFor, mayEnter],
+  );
+  const correctable = useMemo(
+    () => recentSessions.filter(mayEnter).map((session) => session.id),
+    [recentSessions, mayEnter],
+  );
+  // Opened from further down the page, the card is brought into view.
+  const checkSlot = useRef<HTMLDivElement>(null);
+  const reveal = useRef(false);
+  const openCheck = useCallback((sessionId: string) => {
+    reveal.current = true;
+    setCheckFor(sessionId);
+  }, []);
+  useEffect(() => {
+    if (checkFor && reveal.current) {
+      reveal.current = false;
+      checkSlot.current?.scrollIntoView({
+        block: "center",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      });
+    }
+  }, [checkFor]);
+
   // The match on the card, once the ratings include it, and the badges it handed out.
   const scoredMatch = (resultSession && stats?.matches[resultSession.id]) || null;
   const badgesWon = useMemo(
@@ -364,8 +414,35 @@ export default function App() {
               missed={!justScored.session}
               currentUid={user.uid}
               onClose={closeResult}
+              onDispute={
+                mayEnter(resultSession) &&
+                !scoreChecks.some((session) => session.id === resultSession.id)
+                  ? () => {
+                      openCheck(resultSession.id);
+                      closeResult();
+                    }
+                  : undefined
+              }
             />
           )}
+
+          <div ref={checkSlot}>
+            {scoreChecks.map((session) => (
+              <ScoreCheckCard
+                key={session.id}
+                session={session}
+                currentUid={user.uid}
+                onSave={(score) => {
+                  // Held open from here on: once the entry lands, nothing else keeps a
+                  // card another player's score had opened.
+                  setCheckFor(session.id);
+
+                  return enterScore(user, session, selectedTable, score, stats);
+                }}
+                onClose={() => setCheckFor("")}
+              />
+            ))}
+          </div>
 
           {pendingResults.map((session) => (
             <RecordResultCard
@@ -395,6 +472,8 @@ export default function App() {
               notes={notes}
               currentUid={user.uid}
               championUid={championUid}
+              correctable={correctable}
+              onCorrect={openCheck}
             />
           )}
 

@@ -433,6 +433,34 @@ describe("slack payload", () => {
     );
   });
 
+  it("posts a corrected score like a result, under its own icon", () => {
+    const settled = parseRoster([
+      { color: "Red", players: [{ name: "Alice", position: "solo", rating: 1042, delta: -18 }] },
+      { color: "Blue", players: [{ name: "Carol", position: "solo", rating: 1000, delta: 18 }] },
+    ]);
+    const text = "Score corrected for the 1v1 at 10:58: Red 7 – Blue 10 — Blue wins. It was Red 10 – Blue 7 before.";
+    const payload = buildSlackPayload(APP_URL, "MG3586", "corrected", text, settled);
+    const blocks = blocksOf(payload);
+
+    expect(payload.text).toBe(text);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0].text?.text).toBe(`:pencil2:  ${text}`);
+    expect(blocks[1].fields).toHaveLength(2);
+  });
+
+  it("posts a correction without ratings, and a dispute, as one marked line", () => {
+    const corrected = buildSlackPayload(APP_URL, "MG3586", "corrected", "Score corrected.", []);
+    expect(blocksOf(corrected)).toEqual([
+      { type: "section", text: { type: "mrkdwn", text: ":pencil2:  Score corrected." } },
+    ]);
+
+    const disputed = buildSlackPayload(APP_URL, "MG3586", "disputed", "Score disputed.", []);
+    expect(disputed.text).toBe("Score disputed.");
+    expect(blocksOf(disputed)).toEqual([
+      { type: "section", text: { type: "mrkdwn", text: ":scales:  Score disputed." } },
+    ]);
+  });
+
   it("keeps a result as plain text when no ratings came with it", () => {
     const text = "Full time — Red 10 – Blue 7 — Red wins.";
 

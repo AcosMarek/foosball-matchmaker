@@ -18,7 +18,8 @@ service cloud.firestore {
     // be logged late. Join docs are keyed {sessionId}_{uid}, so membership is a single
     // lookup.
     //
-    // A score is final: the first one stands and nothing can follow it. A cancellation is
+    // The first score is final in that nothing can overwrite it (what the players may add
+    // beside it afterwards is isValidScoreEntry's business). A cancellation is
     // not: within the same hour a score may still be logged over it. Otherwise whoever is
     // losing could cancel before the winners log the result, and the game would vanish.
     function canScoreMatch(sessionId) {
@@ -60,6 +61,26 @@ service cloud.firestore {
         && result.lineup is string && result.lineup.size() <= 300;
     }
 
+    // The first score is never overwritten, but for a day after the match started (the
+    // app's CHECK_WINDOW_MS) each player in it may put the score they saw beside it, in
+    // `scores` under their own account id. The app counts them and goes by the majority.
+    // An entry is made once and never changed, so nobody can flip a result back and forth.
+    function isValidScoreEntry(sessionId) {
+      let before = resource.data.get('scores', {});
+      let after = request.resource.data.scores;
+      let entry = after[request.auth.uid];
+      return 'result' in resource.data
+        && request.time < resource.data.startedAt + duration.value(24, 'h')
+        && exists(/databases/$(database)/documents/sessionJoins/$(sessionId + '_' + request.auth.uid))
+        && !(request.auth.uid in before)
+        && after.diff(before).affectedKeys().hasOnly([request.auth.uid])
+        && entry.keys().hasOnly(['red', 'blue', 'at'])
+        && entry.red is int && entry.blue is int
+        && entry.red >= 0 && entry.blue >= 0
+        && ((entry.red == 10 && entry.blue < 10) || (entry.blue == 10 && entry.red < 10))
+        && entry.at == request.time;
+    }
+
     match /tables/{tableCode} {
       allow get: if true;
       allow list: if isAdmin();
@@ -82,14 +103,16 @@ service cloud.firestore {
     match /sessions/{sessionId} {
       allow read: if true;
       allow create: if isSignedIn();
-      // Three distinct updates: the bookkeeping while a match fills (the join counter,
+      // Four distinct updates: the bookkeeping while a match fills (the join counter,
       // whose transaction on this doc is what serialises simultaneous joins, the "game on"
-      // and "timed out" claims, and the teams), the final score, and a cancellation. Any
-      // player in the match may write one of the last two, once.
+      // and "timed out" claims, and the teams), the first score, a cancellation, and a
+      // player's own entry of the score afterwards. Any player in the match may write each
+      // of the last three, once.
       allow update: if isSignedIn() && (
         (changesOnly(['readyNotifiedAt', 'playerCount', 'expiredNotifiedAt', 'teams']) && teamsSetOnce())
         || (changesOnly(['result']) && isValidResult(sessionId))
         || (changesOnly(['cancelled']) && isValidCancel(sessionId))
+        || (changesOnly(['scores']) && isValidScoreEntry(sessionId))
       );
     }
 

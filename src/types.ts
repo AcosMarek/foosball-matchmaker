@@ -1,5 +1,6 @@
 import type { MatchPlayer, MatchScore, MatchSize } from "./matchmaking";
 import type { RatedTeam } from "./ratings";
+import type { ScoreCheck, ScoreEntry } from "./scoreCheck";
 
 export type FoosballTable = {
   code: string;
@@ -13,6 +14,8 @@ export type Departure = {
   left: boolean;
 };
 
+// The score here is the one that counts: the one first logged, unless the match's players
+// have since entered another between them (see `check` on the session).
 export type MatchResult = MatchScore & {
   lineup: string;
   recordedAt: Date | null;
@@ -41,6 +44,10 @@ export type Session = {
   readyAt: Date | null;
   // Whether its players have already been reminded to log the score.
   reminded: boolean;
+  // The score each player has entered for a scored match, by account id, and what follows
+  // from them (src/scoreCheck.ts). Empty and null until the match has a score.
+  entries: Record<string, ScoreEntry>;
+  check: ScoreCheck | null;
 };
 
 export type JoinedPlayer = MatchPlayer & {

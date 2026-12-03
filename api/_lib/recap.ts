@@ -18,6 +18,7 @@ import {
   type RatingStats,
   type ScoredMatch,
 } from "../../src/ratings.js";
+import { readScoreEntries, settleScore } from "../../src/scoreCheck.js";
 import { escapeSlack } from "./slackMessage.js";
 
 // The weekly Slack recap: what a table got up to over the last full week. Everything here
@@ -73,7 +74,9 @@ export const toScoredMatch = (
   roster: MatchPlayer[],
 ): ScoredMatch | null => {
   const startedAt = asDate(data.startedAt);
-  const result = data.result as { red?: unknown; blue?: unknown; teams?: unknown } | undefined;
+  const result = data.result as
+    | { red?: unknown; blue?: unknown; teams?: unknown; recordedBy?: unknown }
+    | undefined;
   if (!startedAt || !result) {
     return null;
   }
@@ -86,12 +89,20 @@ export const toScoredMatch = (
     return null;
   }
 
+  // The score first logged, unless the players have since entered another between them.
+  const settled = settleScore({
+    logged: score,
+    recordedBy: typeof result.recordedBy === "string" ? result.recordedBy : "",
+    entries: readScoreEntries(data.scores),
+    players: teams.flatMap((team) => team.players.map((player) => player.uid)),
+  });
+
   return {
     sessionId,
     tableCode: typeof data.tableCode === "string" ? data.tableCode : "",
     startedAt,
     size,
-    score,
+    score: settled.score,
     teams,
     startedBy: typeof data.startedBy === "string" ? data.startedBy : "",
   };

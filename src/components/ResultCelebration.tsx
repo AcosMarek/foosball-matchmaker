@@ -91,6 +91,26 @@ const Gain = styled.span`
   animation: popIn 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.4) 1.2s both;
 `;
 
+// The quiet way out for a player who sees a score that isn't the one they played.
+const Dispute = styled.button`
+  margin-top: 0.7rem;
+  padding: 0.25rem 0.5rem;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--md-sys-color-on-surface-variant);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+  animation: riseIn 0.4s ease-out 0.6s both;
+  &:hover,
+  &:focus-visible {
+    color: var(--md-sys-color-primary);
+  }
+`;
+
 const Piece = styled.span`
   position: absolute;
   left: 50%;
@@ -159,6 +179,9 @@ type Props = {
   missed?: boolean;
   currentUid: string;
   onClose: () => void;
+  // Opens the score entry for a player who saw a different score; absent once the time
+  // to say so is up.
+  onDispute?: () => void;
 };
 
 // The moment a score is saved, for the players of that match: the result, confetti in the
@@ -173,6 +196,7 @@ export const ResultCelebration = ({
   missed = false,
   currentUid,
   onClose,
+  onDispute,
 }: Props) => {
   const result = session.result;
   const redWon = !!result && result.red > result.blue;
@@ -299,6 +323,11 @@ export const ResultCelebration = ({
         </>
       ) : (
         <Line>{closingLine}</Line>
+      )}
+      {onDispute && (
+        <Dispute type="button" onClick={onDispute}>
+          Wrong score?
+        </Dispute>
       )}
     </Stage>
   );

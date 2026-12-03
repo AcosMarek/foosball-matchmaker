@@ -33,6 +33,8 @@ const scored = (hoursAgo: number, { recordedBy = "bo", players = ["ada", "bo"] }
   teams: [side("Red", [players[0]]), side("Blue", [players[1]])],
   readyAt: null,
   reminded: false,
+  entries: {},
+  check: null,
 });
 
 describe("the result a player missed", () => {

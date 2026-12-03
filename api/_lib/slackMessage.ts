@@ -35,6 +35,12 @@ const CALL_TO_ACTION: Record<string, string> = {
   ready: "Open table",
 };
 
+// What happened to a logged score afterwards, each with its own icon in the channel.
+const SCORE_NOTICE_ICON: Record<string, string> = {
+  corrected: ":pencil2:",
+  disputed: ":scales:",
+};
+
 const MAX_NAME_LENGTH = 60;
 const MAX_TEAM_NAME_LENGTH = 40;
 // Ratings start at 1000 and move at most 32 a game, so anything outside these bounds is
@@ -196,12 +202,24 @@ export const buildSlackPayload = (
   const rated = roster.length === 2 && roster.every((team) =>
     team.players.every((player) => player.delta !== undefined),
   );
-  if (event === "result" && rated) {
+  // A corrected score reads the same way, with the ratings as they now come out.
+  if ((event === "result" || event === "corrected") && rated) {
+    const icon = SCORE_NOTICE_ICON[event] ?? ":checkered_flag:";
+
     return {
       text: body,
       blocks: [
-        { type: "section", text: { type: "mrkdwn", text: `:checkered_flag:  ${body}` } },
+        { type: "section", text: { type: "mrkdwn", text: `${icon}  ${body}` } },
         { type: "section", fields: roster.map(rosterField) },
+      ],
+    };
+  }
+
+  if (SCORE_NOTICE_ICON[event]) {
+    return {
+      text: body,
+      blocks: [
+        { type: "section", text: { type: "mrkdwn", text: `${SCORE_NOTICE_ICON[event]}  ${body}` } },
       ],
     };
   }

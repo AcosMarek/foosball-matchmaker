@@ -20,6 +20,7 @@ import {
   buildMatchDisposition,
   describeDisposition,
   describeResult,
+  describeScore,
   generateTableCode,
   joinOutcome,
   matchSizeLabel,
@@ -45,7 +46,8 @@ import { beltEventForNew, championOf, describeBeltEvent } from "./belt";
 import { teamNamesFor } from "./teamNames";
 import { balanceTeams, dispositionFromTeams } from "./teams";
 import { toDate } from "./utils";
-import type { FoosballTable } from "./types";
+import { scoreNews, settleScore } from "./scoreCheck";
+import type { FoosballTable, Session } from "./types";
 import type { TableReach } from "../api/_lib/members";
 import type { WeeklySession } from "./weekly";
 
@@ -86,7 +88,7 @@ type NotifyTeam = {
 
 type NotifyPayload = {
   message: string;
-  event: "start" | "join" | "ready" | "result" | "remind";
+  event: "start" | "join" | "ready" | "result" | "remind" | "check" | "corrected" | "disputed";
   recipients?: string[];
   tableCode?: string;
   teams?: NotifyTeam[];
@@ -658,6 +660,105 @@ export const recordMatchResult = async (
     tableCode,
     event: "result",
     teams: notifyTeams(disposition, stats, redDelta),
+  }).catch(() => {});
+};
+
+const firstNameOf = (user: User): string => displayNameOf(user).trim().split(/\s+/)[0];
+
+const clockOf = (date: Date): string =>
+  date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+// A player's own account of a scored match's score. The first score logged is never
+// overwritten: each player of the match may add theirs beside it, once, for a day after
+// the match started, and the score most of them stand behind is the one that counts
+// (src/scoreCheck.ts). The rules enforce who, when and once. Telling people is best-effort:
+// the other players are asked to say theirs when a score first comes into question, and
+// they and the channel hear of it when the score that counts changes or the players turn
+// out to be split.
+export const enterScore = async (
+  user: User,
+  session: Session,
+  tableCode: string,
+  score: MatchScore,
+  stats: RatingStats | null = null,
+): Promise<void> => {
+  await updateDoc(doc(db, "sessions", session.id), {
+    [`scores.${user.uid}`]: { red: score.red, blue: score.blue, at: serverTimestamp() },
+  });
+
+  const before = session.check;
+  if (!before || !session.result) {
+    return;
+  }
+
+  const players = (session.teams ?? []).flatMap((team) => team.players);
+  const uids = players.map((player) => player.uid);
+  const entries = { ...session.entries, [user.uid]: { ...score, at: Date.now() } };
+  const after = settleScore({
+    logged: before.logged,
+    recordedBy: session.result.recordedBy ?? "",
+    entries,
+    players: uids,
+  });
+  const others = uids.filter((uid) => uid !== user.uid);
+  const unanswered = others.filter((uid) => !entries[uid]);
+  const news = scoreNews(before, after, unanswered.length);
+  if (!news) {
+    return;
+  }
+
+  const which = `the ${matchSizeLabel(session.targetPlayers)} at ${clockOf(session.startedAt)}`;
+  if (news === "asked") {
+    await sendNotification(user, {
+      recipients: unanswered,
+      message: `${firstNameOf(user)} says ${which} ended ${describeScore(score)}, not ${describeScore(
+        before.score,
+      )}. Open the app to say which is right.`,
+      tableCode,
+      event: "check",
+    }).catch(() => {});
+    return;
+  }
+
+  if (news === "disputed") {
+    await sendNotification(user, {
+      recipients: others,
+      message: `Score disputed for ${which}: its players entered different scores and are split, so ${describeScore(
+        after.score,
+      )} stands.`,
+      tableCode,
+      event: "disputed",
+    }).catch(() => {});
+    return;
+  }
+
+  // What the corrected score does to the ratings each player took into the match.
+  const rated = stats?.matches[session.id];
+  const [red, blue] = rated
+    ? rated.teams.map((team) => teamAverage(team.players.map((player) => rated.before[player.uid])))
+    : [0, 0];
+  const redDelta = rated
+    ? ratingDelta(red, blue, after.score.red > after.score.blue, rated.size, after.score)
+    : 0;
+
+  await sendNotification(user, {
+    recipients: others,
+    message: `Score corrected for ${which}: ${describeResult(after.score)} It was ${describeScore(
+      before.score,
+    )} before.`,
+    tableCode,
+    event: "corrected",
+    teams: rated
+      ? rated.teams.map((team, index) => ({
+          color: team.color,
+          players: team.players.map((player) => ({
+            name: player.displayName,
+            position: player.position,
+            rating: rated.before[player.uid],
+            delta: index === 0 ? redDelta : -redDelta,
+          })),
+        }))
+      : [],
   }).catch(() => {});
 };
 

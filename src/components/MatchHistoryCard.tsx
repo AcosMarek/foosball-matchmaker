@@ -23,6 +23,9 @@ type Props = {
   currentUid: string;
   // Who holds this table's championship belt now, if anyone.
   championUid: string | null;
+  // Session ids of the matches this player may still enter a different score for.
+  correctable?: string[];
+  onCorrect?: (sessionId: string) => void;
 };
 
 const Score = styled.span`
@@ -54,6 +57,8 @@ export const MatchHistoryCard = ({
   notes,
   currentUid,
   championUid,
+  correctable,
+  onCorrect,
 }: Props) => {
   const rated = stats ? matchesFor(stats, { tableCode }) : [];
   const unrated = sessions.filter((session) => session.result && !stats?.matches[session.id]);
@@ -75,6 +80,8 @@ export const MatchHistoryCard = ({
           currentUid={currentUid}
           notes={notes}
           championUid={championUid}
+          correctable={correctable}
+          onCorrect={onCorrect}
         />
       )}
       {unrated.length > 0 && (
@@ -99,7 +106,8 @@ export const MatchHistoryCard = ({
       )}
       <Hint>
         Ratings are what each player held going into the match. Anyone who played in a match
-        can log its score or cancel it, for an hour after it started.
+        can log its score or cancel it, for an hour after it started. If a score is wrong, its
+        players can each enter the right one for a day, and the one most of them enter counts.
       </Hint>
     </Card>
   );

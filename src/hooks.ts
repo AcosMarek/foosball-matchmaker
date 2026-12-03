@@ -36,6 +36,7 @@ import {
   type RatingStats,
 } from "./ratings";
 import { missedResult } from "./missedResult";
+import { readScoreEntries, scoreMark, settleScore } from "./scoreCheck";
 import { toDate } from "./utils";
 import type { FoosballTable, JoinedPlayer, Session } from "./types";
 
@@ -49,6 +50,19 @@ const readSession = (snapshot: QueryDocumentSnapshot<DocumentData>): Session | n
   }
 
   const result = data.result;
+  const teams = parseResultTeams(data.teams);
+  // The score that counts is worked out from what the players have entered since.
+  const entries = result ? readScoreEntries(data.scores) : {};
+  const check = result
+    ? settleScore({
+        logged: { red: Number(result.red ?? 0), blue: Number(result.blue ?? 0) },
+        recordedBy: String(result.recordedBy || ""),
+        entries,
+        players: (teams ?? parseResultTeams(result.teams) ?? []).flatMap((team) =>
+          team.players.map((player) => player.uid),
+        ),
+      })
+    : null;
 
   return {
     id: snapshot.id,
@@ -57,10 +71,11 @@ const readSession = (snapshot: QueryDocumentSnapshot<DocumentData>): Session | n
     startedByName: String(data.startedByName || "Unknown"),
     targetPlayers: data.targetPlayers === 2 ? 2 : 4,
     playerCount: Number(data.playerCount ?? 0),
-    result: result
+    result:
+      result && check
       ? {
-          red: Number(result.red ?? 0),
-          blue: Number(result.blue ?? 0),
+          red: check.score.red,
+          blue: check.score.blue,
           lineup: String(result.lineup || ""),
           recordedAt: toDate(result.recordedAt),
           recordedBy: String(result.recordedBy || ""),
@@ -69,9 +84,11 @@ const readSession = (snapshot: QueryDocumentSnapshot<DocumentData>): Session | n
     cancelled: !!data.cancelled,
     cancelledBy: String(data.cancelled?.by || ""),
     cancelledByName: String(data.cancelled?.byName || ""),
-    teams: parseResultTeams(data.teams),
+    teams,
     readyAt: toDate(data.readyNotifiedAt),
     reminded: !!data.remindNotifiedAt,
+    entries,
+    check,
   };
 };
 
@@ -500,14 +517,24 @@ const readScoredMatch = (
     return null;
   }
 
+  // The score first logged, unless the players have since entered another between them.
+  const check = settleScore({
+    logged: score,
+    recordedBy: String(result.recordedBy || ""),
+    entries: readScoreEntries(data.scores),
+    players: teams.flatMap((team) => team.players.map((player) => player.uid)),
+  });
+  const mark = scoreMark(check);
+
   return {
     sessionId: snapshot.id,
     tableCode: String(data.tableCode || ""),
     startedAt,
     size,
-    score,
+    score: check.score,
     teams,
     startedBy: typeof data.startedBy === "string" ? data.startedBy : "",
+    ...(mark ? { mark } : {}),
   };
 };
 

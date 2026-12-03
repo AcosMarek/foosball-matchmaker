@@ -31,13 +31,13 @@ type Props = {
   stats: RatingStats | null;
 };
 
-const Teams = styled.div`
+export const Teams = styled.div`
   display: grid;
   gap: 0.5rem;
   margin-bottom: 0.9rem;
 `;
 
-const Team = styled.div`
+export const Team = styled.div`
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -49,12 +49,12 @@ const Team = styled.div`
   line-height: 1.25rem;
 `;
 
-const TeamName = styled.span`
+export const TeamName = styled.span`
   font-weight: 600;
   min-width: 3rem;
 `;
 
-const ScoreInput = styled(Input)`
+export const ScoreInput = styled(Input)`
   width: 4.5rem;
   text-align: center;
   font-variant-numeric: tabular-nums;

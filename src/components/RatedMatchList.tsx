@@ -2,7 +2,7 @@ import { useState } from "react";
 import styled from "@emotion/styled";
 import { matchSizeLabel, teamCssColor } from "../matchmaking";
 import { formatDelta, type MatchRating } from "../ratings";
-import { Delta, PlayerName, Rating, TextButton } from "../ui";
+import { Delta, Icon, PlayerName, Rating, TextButton } from "../ui";
 
 export const MatchList = styled.ol`
   list-style: none;
@@ -27,6 +27,32 @@ export const MatchEntry = styled.li`
 export const MatchMeta = styled.span`
   font-size: 0.8125rem;
   color: var(--md-sys-color-on-surface-variant);
+`;
+
+const Mark = styled.span<{ disputed: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.8125rem;
+  color: ${(props) =>
+    props.disputed ? "var(--md-sys-color-error)" : "var(--md-sys-color-on-surface-variant)"};
+`;
+
+const Correct = styled.button`
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--md-sys-color-on-surface-variant);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+  &:hover,
+  &:focus-visible {
+    color: var(--md-sys-color-primary);
+  }
 `;
 
 const Sides = styled.div`
@@ -105,6 +131,9 @@ type Props = {
   notes?: Record<string, string>;
   // Who holds the table's championship belt now, when the list is one table's.
   championUid?: string | null;
+  // Session ids of the matches this player may still enter a different score for.
+  correctable?: string[];
+  onCorrect?: (sessionId: string) => void;
 };
 
 // Rated results, a page at a time: each side with the rating its players took into the
@@ -116,6 +145,8 @@ export const RatedMatchList = ({
   pageSize = DEFAULT_PAGE,
   notes,
   championUid = null,
+  correctable,
+  onCorrect,
 }: Props) => {
   const [shown, setShown] = useState(pageSize);
   const hidden = matches.length - shown;
@@ -125,6 +156,8 @@ export const RatedMatchList = ({
       <MatchList>
         {matches.slice(0, shown).map((match) => {
           const goals = [match.score.red, match.score.blue];
+          // What became of a score its players didn't agree on.
+          const mark = match.mark;
 
           return (
             <MatchEntry key={match.sessionId}>
@@ -132,6 +165,26 @@ export const RatedMatchList = ({
                 {matchSizeLabel(match.size)} · {formatMatchTime(match.startedAt)}
                 {tableLabel && ` · ${tableLabel(match.tableCode)}`}
               </MatchMeta>
+              {mark && (
+                <Mark
+                  disputed={mark === "disputed"}
+                  title={
+                    mark === "disputed"
+                      ? "The players entered different scores and were split, so the first one stands"
+                      : "The players corrected this score"
+                  }
+                >
+                  <Icon size={16} aria-hidden>
+                    {mark === "disputed" ? "balance" : "edit"}
+                  </Icon>
+                  {mark === "disputed" ? "Disputed" : "Corrected"}
+                </Mark>
+              )}
+              {onCorrect && correctable?.includes(match.sessionId) && (
+                <Correct type="button" onClick={() => onCorrect(match.sessionId)}>
+                  Wrong score?
+                </Correct>
+              )}
               <Sides>
                 {match.teams.map((team, side) => (
                   <Side key={team.color}>

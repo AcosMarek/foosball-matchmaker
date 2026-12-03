@@ -42,6 +42,11 @@ Foosball matchmaking web app built with **TypeScript + React + Emotion + Firebas
   score then stands, so cancelling can't be used to dodge a loss
 - Any player in a match can log its score or cancel it, for an hour after it started;
   players are nudged by push if no score is in 15 minutes after the match filled
+- A wrong score is corrected by the players themselves (`src/scoreCheck.ts`): for a day
+  each of them can enter the score they saw, once, and the one most of them stand behind
+  counts. The scorer fixes their own typo at once, two others outvote one, and an even
+  split leaves the first score standing, marked as disputed. Ratings, the belt and the
+  badges follow, since they are all worked out from the scores
 - Match commentary (`src/commentary.ts`): every scored match gets one line ("Nora's first
   win. Remember the date."), worked out from the results and shown in the match history,
   on the result card and in the Slack result post. 85 wordings across 13 kinds of remark,

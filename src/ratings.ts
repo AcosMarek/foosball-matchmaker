@@ -1,4 +1,5 @@
 import type { MatchDisposition, MatchScore, MatchSize, TeamPosition } from "./matchmaking";
+import type { ScoreMark } from "./scoreCheck";
 
 // Elo ratings and per-player statistics, recomputed from the scored match history on every
 // load. A player has one rating across every table they play on; a table's leaderboard is
@@ -43,6 +44,9 @@ export type ScoredMatch = {
   teams: [RatedTeam, RatedTeam];
   // Who started the match (account id). Ratings ignore it; the badges count it.
   startedBy?: string;
+  // Set when the players corrected the score, or were split over it. `score` is the one
+  // that counts either way; this is only for showing.
+  mark?: ScoreMark;
 };
 
 export type Tally = { games: number; wins: number };

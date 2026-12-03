@@ -273,6 +273,32 @@ describe("scored session parsing", () => {
     expect(match?.score).toEqual({ red: 10, blue: 7 });
   });
 
+  it("takes the score most of the players entered over the one first logged", () => {
+    const entry = (red: number, blue: number, ms: number) => ({ red, blue, at: { toMillis: () => ms } });
+    const session = {
+      tableCode: "OFFICE",
+      startedAt: stamp("2026-11-16T12:00:00"),
+      targetPlayers: 4,
+      result: {
+        red: 10,
+        blue: 7,
+        recordedBy: "a",
+        teams: [pair("Red", "a", "d"), pair("Blue", "b", "c")],
+      },
+    };
+
+    // One player on their own changes nothing; two do.
+    const questioned = toScoredMatch("s1", { ...session, scores: { b: entry(7, 10, 1) } }, roster);
+    expect(questioned?.score).toEqual({ red: 10, blue: 7 });
+
+    const corrected = toScoredMatch(
+      "s1",
+      { ...session, scores: { b: entry(7, 10, 1), c: entry(7, 10, 2) } },
+      roster,
+    );
+    expect(corrected?.score).toEqual({ red: 7, blue: 10 });
+  });
+
   it("falls back to the join order for older results", () => {
     const match = toScoredMatch(
       "s1",
